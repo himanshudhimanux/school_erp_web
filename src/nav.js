@@ -35,6 +35,7 @@ export const STAFF_NAV = [
       { to: '/admissions', label: 'Admissions', icon: 'person-plus', show: staff((a) => a.can('admissions.read')) },
       { to: '/parents', label: 'Parents', icon: 'people', show: staff((a) => a.can('parents.read')) },
       { to: '/staff', label: 'Teachers & Staff', icon: 'person-badge', show: staff((a) => a.can('staff.read')) },
+      { to: '/certificates', label: 'Certificates', icon: 'award', show: staff((a) => a.can('certificates.read')) },
     ],
   },
   {

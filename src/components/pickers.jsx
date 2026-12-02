@@ -53,11 +53,12 @@ export function ClassSectionSelect({ sessionId, classId, sectionId, onChange, al
 }
 
 /** Search-as-you-type student picker (name, admission number or parent phone). */
-export function StudentPicker({ onSelect, placeholder = 'Search student by name, admission no. or parent phone…', autoFocus }) {
+/** `status`: which students to search ('active' by default; '' for current and former students). */
+export function StudentPicker({ onSelect, placeholder = 'Search student by name, admission no. or parent phone…', autoFocus, status = 'active' }) {
   const [term, setTerm] = useState('');
   const [open, setOpen] = useState(false);
   const q = useDebounced(term.trim());
-  const res = useQuery(() => api.list('/students', { search: q, limit: 8, status: 'active' }), [q], { enabled: q.length >= 2 });
+  const res = useQuery(() => api.list('/students', { search: q, limit: 8, status: status || undefined }), [q, status], { enabled: q.length >= 2 });
   const ref = useRef(null);
   useEffect(() => {
     const fn = (e) => !ref.current?.contains(e.target) && setOpen(false);

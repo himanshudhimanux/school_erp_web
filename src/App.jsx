@@ -18,6 +18,7 @@ const platform = () => import('./pages/platform.jsx');
 const services = () => import('./pages/services.jsx');
 const communication = () => import('./pages/communication.jsx');
 const reports = () => import('./pages/reports.jsx');
+const certificates = () => import('./pages/certificates.jsx');
 
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const P = {
@@ -67,6 +68,9 @@ const P = {
   NotificationHistory: L(communication, 'NotificationHistory'),
   CommunicationSettings: L(communication, 'CommunicationSettings'),
   Reports: L(reports, 'Reports'),
+  Certificates: L(certificates, 'Certificates'),
+  IssueCertificate: L(certificates, 'IssueCertificate'),
+  CertificateView: L(certificates, 'CertificateView'),
   PlatformAnalytics: L(platform, 'PlatformAnalytics'),
   PlatformSchools: L(platform, 'PlatformSchools'),
   PlatformPlans: L(platform, 'PlatformPlans'),
@@ -130,6 +134,9 @@ export default function App() {
           <Route path="parents" element={<P.Parents />} />
           <Route path="admissions" element={<P.Admissions />} />
           <Route path="staff" element={<P.Staff />} />
+          <Route path="certificates" element={<P.Certificates />} />
+          <Route path="certificates/new" element={<P.IssueCertificate />} />
+          <Route path="certificates/:id" element={<P.CertificateView />} />
 
           <Route path="academics" element={<P.Academics />} />
           <Route path="timetable" element={<P.Timetable />} />

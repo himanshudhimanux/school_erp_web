@@ -49,7 +49,7 @@ export function StatCard({ label, value, icon, tone = 'primary', hint, loading }
 /* ------------------------------ status ------------------------------ */
 
 const TONES = {
-  success: ['paid', 'present', 'active', 'pass', 'published', 'approved', 'completed', 'sent', 'delivered', 'enrolled'],
+  success: ['paid', 'issued', 'present', 'active', 'pass', 'published', 'approved', 'completed', 'sent', 'delivered', 'enrolled'],
   danger: ['overdue', 'absent', 'failed', 'fail', 'suspended', 'rejected', 'cancelled', 'withdrawn', 'disabled', 'expired', 'refunded'],
   warning: ['pending', 'partially_paid', 'late', 'due_soon', 'queued', 'trialing', 'past_due', 'under_review', 'incomplete', 'draft', 'partially_refunded', 'invited', 'on_leave'],
   info: ['leave', 'applied', 'enquiry', 'planned', 'online'],

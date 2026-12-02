@@ -145,3 +145,27 @@ h3, .h3 { font-size: 1rem; font-weight: 600; }
   .card { border: none; }
   body { background: #fff; }
 }
+
+/* Certificates (TC, character, no dues): printed on A4 */
+.certificate { position: relative; max-width: 800px; background: #fff; color: #111; border: 3px double #1f2937; padding: 2rem 2.25rem; font-family: Georgia, 'Times New Roman', serif; font-size: 0.95rem; overflow: hidden; }
+.certificate-head { display: flex; gap: 1rem; align-items: center; justify-content: center; text-align: center; border-bottom: 1px solid #9ca3af; padding-bottom: 0.75rem; margin-bottom: 1rem; font-size: 0.85rem; }
+.certificate-logo { width: 64px; height: 64px; object-fit: contain; }
+.certificate-school { font-size: 1.5rem; font-weight: 700; letter-spacing: 0.02em; }
+.certificate-title { text-align: center; font-size: 1.15rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; text-decoration: underline; text-underline-offset: 4px; margin: 0 0 1rem; }
+.certificate-table { width: 100%; border-collapse: collapse; }
+.certificate-table td, .certificate-table th { border: 1px solid #d1d5db; padding: 0.35rem 0.5rem; vertical-align: top; }
+.certificate-table td.n { width: 2.25rem; text-align: right; color: #4b5563; }
+.certificate-table td.k { width: 45%; }
+.certificate-table td.v { font-weight: 600; }
+.certificate-text p { line-height: 1.8; text-align: justify; }
+.certificate-foot { margin-top: 2rem; }
+.certificate-signs { display: flex; justify-content: space-between; gap: 1.5rem; margin-top: 3.5rem; text-align: center; }
+.certificate-signs > div { flex: 1; }
+.certificate-signs .line { border-top: 1px solid #111; margin-bottom: 0.25rem; }
+.certificate-stamp { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) rotate(-25deg); font-size: 5rem; font-weight: 800; letter-spacing: 0.1em; color: rgba(185, 28, 28, 0.18); border: 6px solid rgba(185, 28, 28, 0.18); padding: 0 1.5rem; pointer-events: none; }
+@media (max-width: 575.98px) { .certificate { padding: 1.25rem 1rem; } .certificate-table td.k { width: auto; } }
+@media print {
+  .certificate { border: 3px double #1f2937 !important; max-width: none; margin: 0; }
+  .certificate-stamp { color: rgba(185, 28, 28, 0.35); border-color: rgba(185, 28, 28, 0.35); }
+  @page { size: A4; margin: 12mm; }
+}

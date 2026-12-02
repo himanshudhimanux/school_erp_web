@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast.jsx';
 import { PageHeader, StatCard, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog } from '../components/ui.jsx';
 import { ClassSectionSelect, SessionSelect, useStructure } from '../components/pickers.jsx';
 import { money, date, pct, titleCase, todayYmd, ROLE_LABELS } from '../utils/format.js';
+import { StudentCertificates } from './certificates.jsx';
 
 const RELATIONS = ['father', 'mother', 'guardian', 'grandparent', 'sibling', 'other'];
 
@@ -146,12 +147,13 @@ export function StudentDetail() {
               <>
                 <StatusBadge status={s.status} />
                 {auth.can('fees.collect') && <Link className="btn btn-primary" to={`/fees/collect?studentId=${s._id}`}>Collect fee</Link>}
+                {auth.can('certificates.issue') && <Link className="btn btn-outline-secondary" to={`/certificates/new?studentId=${s._id}`}><i className="bi bi-award me-1" />Certificate</Link>}
                 {auth.can('students.update') && <button className="btn btn-outline-secondary" onClick={() => status.open()}>Change status</button>}
               </>
             }
           />
           <ul className="nav nav-tabs mb-3">
-            {[['overview', 'Overview'], ['guardians', 'Parents / guardians'], ['enrollment', 'Enrollment'], auth.can('fees.read') && ['fees', 'Fees'], auth.can('attendance.read') && ['attendance', 'Attendance'], auth.can('exams.read') && ['results', 'Results']].filter(Boolean).map(([k, l]) => <li key={k} className="nav-item"><button className={`nav-link ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button></li>)}
+            {[['overview', 'Overview'], ['guardians', 'Parents / guardians'], ['enrollment', 'Enrollment'], auth.can('fees.read') && ['fees', 'Fees'], auth.can('attendance.read') && ['attendance', 'Attendance'], auth.can('exams.read') && ['results', 'Results'], auth.can('certificates.read') && ['certificates', 'Certificates']].filter(Boolean).map(([k, l]) => <li key={k} className="nav-item"><button className={`nav-link ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button></li>)}
           </ul>
           {tab === 'overview' && (
             <div className="row g-3">
@@ -207,6 +209,7 @@ export function StudentDetail() {
               ]} /></div>
             )}</QueryState>
           )}
+          {tab === 'certificates' && <StudentCertificates studentId={s._id} />}
           {status.isOpen && (
             <ConfirmDialog title="Change student status" tone={['withdrawn', 'transferred'].includes(newStatus) ? 'danger' : 'primary'} confirmLabel="Save" pending={upd.pending} onCancel={status.close} onConfirm={() => upd.mutate({ status: newStatus }).then((r) => { q.setData(r); status.close(); toast.success('Status updated'); }).catch((e) => toast.error(e.message))}>
               <select className="form-select" aria-label="New status" value={newStatus} onChange={(e) => setNewStatus(e.target.value)}>{['active', 'inactive', 'alumni', 'transferred', 'withdrawn'].map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</select>

@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast.jsx';
 import { PageHeader, StatCard, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog } from '../components/ui.jsx';
 import { ClassSectionSelect, SessionSelect, useStructure } from '../components/pickers.jsx';
 import { money, date, pct, titleCase, todayYmd, ROLE_LABELS } from '../utils/format.js';
-import { StudentCertificates } from './certificates.jsx';
+import { StudentCertificates, issuableTypes } from './certificates.jsx';
 
 const RELATIONS = ['father', 'mother', 'guardian', 'grandparent', 'sibling', 'other'];
 
@@ -147,7 +147,7 @@ export function StudentDetail() {
               <>
                 <StatusBadge status={s.status} />
                 {auth.can('fees.collect') && <Link className="btn btn-primary" to={`/fees/collect?studentId=${s._id}`}>Collect fee</Link>}
-                {auth.can('certificates.issue') && <Link className="btn btn-outline-secondary" to={`/certificates/new?studentId=${s._id}`}><i className="bi bi-award me-1" />Certificate</Link>}
+                {issuableTypes(auth).length > 0 && <Link className="btn btn-outline-secondary" to={`/certificates/new?studentId=${s._id}`}><i className="bi bi-award me-1" />Certificate</Link>}
                 {auth.can('students.update') && <button className="btn btn-outline-secondary" onClick={() => status.open()}>Change status</button>}
               </>
             }

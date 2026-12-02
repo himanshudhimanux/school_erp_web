@@ -12,6 +12,8 @@ export const CERT_TYPES = { transfer: 'Transfer Certificate (TC)', character: 'C
 const CERT_SHORT = { transfer: 'TC', character: 'Character', no_dues: 'No Dues' };
 const CONDUCT = ['Excellent', 'Very good', 'Good', 'Satisfactory'];
 const LEAVING = { transferred: 'Transferred to another school', alumni: 'Completed school (alumni)', withdrawn: 'Withdrawn' };
+/** Types the signed-in member may issue (certificates.no_dues covers No Dues only). */
+export const issuableTypes = (auth) => (auth.can('certificates.issue') ? Object.keys(CERT_TYPES) : auth.can('certificates.no_dues') ? ['no_dues'] : []);
 const PROMOTION = { qualified: 'Yes', not_qualified: 'No', not_applicable: 'Not applicable' };
 
 /* ------------------------------ list ------------------------------ */
@@ -32,7 +34,7 @@ export function Certificates() {
         actions={
           <>
             {auth.can('school.update') && <button className="btn btn-outline-secondary" onClick={() => settings.open()}><i className="bi bi-gear me-1" />Settings</button>}
-            {auth.can('certificates.issue') && <Link className="btn btn-primary" to="/certificates/new"><i className="bi bi-award me-1" />Issue certificate</Link>}
+            {issuableTypes(auth).length > 0 && <Link className="btn btn-primary" to="/certificates/new"><i className="bi bi-award me-1" />Issue certificate</Link>}
           </>
         }
       />
@@ -53,7 +55,7 @@ export function Certificates() {
           loading={q.loading}
           rows={q.data?.items || []}
           onRowClick={(r) => navigate(`/certificates/${r._id}`)}
-          empty={<EmptyState icon="award" title="No certificates yet" message={auth.can('certificates.issue') ? 'Issue a TC, character or no-dues certificate from here or from a student’s profile.' : undefined} />}
+          empty={<EmptyState icon="award" title="No certificates yet" message={issuableTypes(auth).length ? 'Issue a TC, character or no-dues certificate from here or from a student’s profile.' : undefined} />}
           columns={[
             { key: 'certificateNo', label: 'Certificate no.', render: (r) => <span className="fw-semibold">{r.certificateNo}</span> },
             { key: 'type', label: 'Type', render: (r) => CERT_SHORT[r.type] },
@@ -102,7 +104,8 @@ export function IssueCertificate() {
   const toast = useToast();
   const [params] = useSearchParams();
   const [studentId, setStudentId] = useState(params.get('studentId') || '');
-  const [type, setType] = useState(CERT_TYPES[params.get('type')] ? params.get('type') : 'transfer');
+  const allowed = issuableTypes(auth);
+  const [type, setType] = useState(allowed.includes(params.get('type')) ? params.get('type') : allowed[0] || 'no_dues');
   const [form, setForm] = useState({ leavingDate: todayYmd(), leavingStatus: 'transferred', reason: '', conduct: 'Good', promotion: 'qualified', lastExamResult: '', applicationDate: '', remarks: '', purpose: '', duesOverrideReason: '' });
   const [override, setOverride] = useState(false);
   const draft = useQuery(() => api.get(`/certificates/students/${studentId}/draft`), [studentId], { enabled: Boolean(studentId) });
@@ -114,7 +117,7 @@ export function IssueCertificate() {
   const blockers = d ? (type === 'transfer' ? d.dues.leavingBlockers : type === 'no_dues' ? d.dues.noDuesBlockers : []) : [];
   const tcExists = type === 'transfer' && d?.hasValidTransfer;
   const canIssueTc = auth.can('students.update');
-  const blocked = !d || tcExists || (type === 'no_dues' && blockers.length > 0) || (type === 'transfer' && (!canIssueTc || (blockers.length > 0 && (!override || form.duesOverrideReason.trim().length < 5))));
+  const blocked = !d || !allowed.includes(type) || tcExists || (type === 'no_dues' && blockers.length > 0) || (type === 'transfer' && (!canIssueTc || (blockers.length > 0 && (!override || form.duesOverrideReason.trim().length < 5))));
 
   const submit = (e) => {
     e.preventDefault();
@@ -157,7 +160,7 @@ export function IssueCertificate() {
             <div className="mb-0">
               <div className="form-label">Certificate</div>
               <div className="list-group">
-                {Object.entries(CERT_TYPES).map(([k, l]) => (
+                {Object.entries(CERT_TYPES).filter(([k]) => allowed.includes(k)).map(([k, l]) => (
                   <label key={k} className={`list-group-item d-flex gap-2 ${type === k ? 'active' : ''}`} style={{ cursor: 'pointer' }}>
                     <input className="form-check-input flex-shrink-0" type="radio" name="certType" checked={type === k} onChange={() => { setType(k); issue.reset(); }} />
                     <span>{l}</span>
@@ -479,7 +482,7 @@ export function StudentCertificates({ studentId }) {
     <div className="card table-card">
       <div className="card-header d-flex justify-content-between align-items-center">
         <span>Certificates</span>
-        {auth.can('certificates.issue') && <Link className="btn btn-sm btn-primary" to={`/certificates/new?studentId=${studentId}`}>Issue certificate</Link>}
+        {issuableTypes(auth).length > 0 && <Link className="btn btn-sm btn-primary" to={`/certificates/new?studentId=${studentId}`}>Issue certificate</Link>}
       </div>
       <DataTable
         loading={q.loading}

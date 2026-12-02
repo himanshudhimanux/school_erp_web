@@ -5,7 +5,7 @@ import { api } from '../api/client.js';
 import { useDebounced, useMutation, useQuery } from '../hooks/useApi.js';
 import { useToast } from '../components/Toast.jsx';
 import { PageHeader, StatCard, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog, NewPasswordInput, PASSWORD_HINT } from '../components/ui.jsx';
-import { LoginAccessModal } from '../components/memberAccess.jsx';
+import { LoginAccessModal, PortalLoginModal } from '../components/memberAccess.jsx';
 import { ClassSectionSelect, SessionSelect, useStructure } from '../components/pickers.jsx';
 import { money, date, pct, titleCase, todayYmd, ROLE_LABELS } from '../utils/format.js';
 import { StudentCertificates, issuableTypes } from './certificates.jsx';
@@ -135,7 +135,7 @@ export function StudentDetail() {
   const status = useDialog();
   const [newStatus, setNewStatus] = useState('withdrawn');
   const upd = useMutation((b) => api.patch(`/students/${id}`, b));
-  const portal = useMutation((b) => api.post(`/students/${id}/portal-access`, b));
+  const [loginOpen, setLoginOpen] = useState(false);
   return (
     <QueryState query={q}>
       {(s) => (
@@ -164,8 +164,8 @@ export function StudentDetail() {
               <div className="col-12">
                 <div className="card"><div className="card-body row g-3">
                   {[['Gender', titleCase(s.gender)], ['Date of birth', date(s.dateOfBirth)], ['Blood group', s.bloodGroup || '—'], ['Campus', s.campus?.name], ['Phone', s.phone || '—'], ['Email', s.email || '—'], ['Previous school', s.previousSchool || '—'], ['Student login', s.portal.enabled ? `Enabled (${s.portal.email})` : 'Not enabled']].map(([k, v]) => <div className="col-sm-6 col-lg-3" key={k}><div className="small text-muted">{k}</div><div>{v}</div></div>)}
-                  {auth.can('students.update', 'users.create') && !s.portal.enabled && s.status === 'active' && (
-                    <div className="col-12"><button className="btn btn-sm btn-outline-primary" disabled={portal.pending || !s.email} title={s.email ? '' : 'Add an email address first'} onClick={() => portal.mutate({}).then((r) => { q.setData(r.student); toast.added(r.isNewUser ? 'Student login created' : 'Student login enabled', r); }).catch((e) => toast.error(e.message))}>Give student portal access</button></div>
+                  {(s.portal.enabled ? auth.can('students.update', 'users.update') : auth.can('students.update', 'users.create') && s.status === 'active') && (
+                    <div className="col-12"><button className="btn btn-sm btn-outline-primary" onClick={() => setLoginOpen(true)}><i className="bi bi-key me-1" />{s.portal.enabled ? 'Manage student login' : 'Give student app login'}</button></div>
                   )}
                 </div></div>
               </div>
@@ -217,6 +217,7 @@ export function StudentDetail() {
               <p className="small text-muted mt-2 mb-0">Leaving statuses end the student’s current enrollment and free the seat. Reactivating counts against the plan’s student limit.</p>
             </ConfirmDialog>
           )}
+          {loginOpen && <PortalLoginModal title={s.fullName} basePath={`/students/${s._id}`} portal={s.portal} defaultEmail={s.email} canGrant={auth.can('students.update', 'users.create')} canManage={auth.can('students.update', 'users.update')} onChanged={q.reload} onClose={() => setLoginOpen(false)} />}
         </>
       )}
     </QueryState>
@@ -269,12 +270,13 @@ function GuardiansTab({ student, onChange }) {
 
 export function Parents() {
   const auth = useAuth();
-  const toast = useToast();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const s = useDebounced(search);
   const q = useQuery(() => api.list('/parents', { search: s, page, limit: 25 }), [s, page]);
-  const portal = useMutation((id) => api.post(`/parents/${id}/portal-access`, {}));
+  const [login, setLogin] = useState(null);
+  const canGrant = auth.can('parents.update', 'users.create');
+  const canManage = auth.can('parents.update', 'users.update');
   return (
     <>
       <PageHeader title="Parents" description="A parent can be linked to several children" />
@@ -285,11 +287,14 @@ export function Parents() {
             { key: 'name', label: 'Parent', render: (r) => <><div className="fw-semibold">{r.name}</div><div className="small text-muted">{r.occupation || ''}</div></> },
             { key: 'phone', label: 'Contact', render: (r) => <><a href={`tel:${r.phone}`}>{r.phone}</a><div className="small text-muted">{r.email || ''}</div></> },
             { key: 'children', label: 'Children', render: (r) => r.children.length ? r.children.map((c) => <div key={c.studentId}><Link to={`/students/${c.studentId}`}>{c.name}</Link> <span className="small text-muted">{c.classSection?.displayName} · {titleCase(c.relation)}</span></div>) : <span className="text-muted">None linked</span> },
-            { key: 'portal', label: 'App login', render: (r) => r.portal.enabled ? <StatusBadge status="active" label="Enabled" /> : auth.can('parents.update', 'users.create') && r.email ? <button className="btn btn-sm btn-outline-primary" disabled={portal.pending} onClick={() => portal.mutate(r._id).then((x) => { q.reload(); toast.added(x.isNewUser ? 'Parent login created' : 'Parent login enabled', x); }).catch((e) => toast.error(e.message))}>Enable</button> : <span className="small text-muted">{r.email ? 'Not enabled' : 'Needs email'}</span> },
+            { key: 'portal', label: 'App login', render: (r) => r.portal.enabled
+              ? (canManage ? <button className="btn btn-sm btn-outline-success" onClick={() => setLogin(r)}><i className="bi bi-key me-1" />Enabled · manage</button> : <StatusBadge status="active" label="Enabled" />)
+              : canGrant ? <button className="btn btn-sm btn-outline-primary" onClick={() => setLogin(r)}>Enable</button> : <span className="small text-muted">Not enabled</span> },
           ]} />
         )}
         <Pagination meta={q.data?.meta} onPage={setPage} />
       </div>
+      {login && <PortalLoginModal title={login.name} basePath={`/parents/${login._id}`} portal={login.portal} defaultEmail={login.email} canGrant={canGrant} canManage={canManage} onChanged={q.reload} onClose={() => setLogin(null)} />}
     </>
   );
 }

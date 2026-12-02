@@ -4,7 +4,8 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../api/client.js';
 import { useDebounced, useMutation, useQuery } from '../hooks/useApi.js';
 import { useToast } from '../components/Toast.jsx';
-import { PageHeader, StatCard, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog } from '../components/ui.jsx';
+import { PageHeader, StatCard, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog, NewPasswordInput, PASSWORD_HINT } from '../components/ui.jsx';
+import { LoginAccessModal } from '../components/memberAccess.jsx';
 import { ClassSectionSelect, SessionSelect, useStructure } from '../components/pickers.jsx';
 import { money, date, pct, titleCase, todayYmd, ROLE_LABELS } from '../utils/format.js';
 import { StudentCertificates, issuableTypes } from './certificates.jsx';
@@ -392,13 +393,14 @@ export function Staff() {
   const [f, setF] = useState({});
   const add = useMutation((b) => api.post('/staff', b));
   const fe = add.error?.fieldErrors?.() || {};
+  const [access, setAccess] = useState(null);
   return (
     <>
-      <PageHeader title="Teachers & staff" description="Employee records, roles and teaching assignments" actions={auth.can('staff.create', 'users.create') && <button className="btn btn-primary" onClick={() => { add.reset(); setF({ name: '', email: '', phone: '', role: 'teacher', department: '', designation: '', joiningDate: '' }); d.open(); }}><i className="bi bi-plus-lg me-1" />Add staff</button>} />
+      <PageHeader title="Teachers & staff" description={auth.can('users.update') ? 'Employee records and roles. Click a person to change their password or deactivate their login.' : 'Employee records, roles and teaching assignments'}actions={auth.can('staff.create', 'users.create') && <button className="btn btn-primary" onClick={() => { add.reset(); setF({ name: '', email: '', password: '', phone: '', role: 'teacher', department: '', designation: '', joiningDate: '' }); d.open(); }}><i className="bi bi-plus-lg me-1" />Add staff</button>} />
       <div className="card table-card">
         <FilterBar><SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Name, email, employee code" /></FilterBar>
         {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : (
-          <DataTable keyField="id" loading={q.loading} rows={q.data?.items} columns={[
+          <DataTable keyField="id" loading={q.loading} rows={q.data?.items} onRowClick={auth.can('users.update') ? setAccess : undefined} columns={[
             { key: 'name', label: 'Name', render: (r) => <><div className="fw-semibold">{r.user.name}</div><div className="small text-muted">{r.user.email}</div></> },
             { key: 'code', label: 'Employee code', render: (r) => r.profile?.employeeCode || '—' },
             { key: 'role', label: 'Role', render: (r) => r.roles.map((x) => ROLE_LABELS[x]).join(', ') || 'Custom role' },
@@ -410,11 +412,12 @@ export function Staff() {
         <Pagination meta={q.data?.meta} onPage={setPage} />
       </div>
       {d.isOpen && (
-        <Modal title="Add staff member" size="modal-lg" onClose={d.close} footer={<><button className="btn btn-outline-secondary" onClick={d.close}>Cancel</button><button className="btn btn-primary" disabled={add.pending || !f.name || !f.email} onClick={() => add.mutate({ name: f.name, email: f.email, phone: f.phone || undefined, roles: [f.role], profile: { department: f.department || undefined, designation: f.designation || undefined, joiningDate: f.joiningDate || undefined } }).then((r) => { d.close(); q.reload(); toast.added('Staff added', r); }).catch(() => {})}>Add</button></>}>
+        <Modal title="Add staff member" size="modal-lg" onClose={d.close} footer={<><button className="btn btn-outline-secondary" onClick={d.close}>Cancel</button><button className="btn btn-primary" disabled={add.pending || !f.name || !f.email} onClick={() => add.mutate({ name: f.name, email: f.email, password: f.password || undefined, phone: f.phone || undefined, roles: [f.role], profile: { department: f.department || undefined, designation: f.designation || undefined, joiningDate: f.joiningDate || undefined } }).then((r) => { d.close(); q.reload(); toast.success(r.isNewUser ? 'Staff added. They can sign in with the password you set.' : 'Staff added. This email already had an account, so they sign in with their existing password.'); }).catch(() => {})}>Add</button></>}>
           <FormError error={add.error} />
           <div className="row g-2">
             <div className="col-md-6"><FormField label="Full name" name="sn" required error={fe.name}><input id="sn" className="form-control" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></FormField></div>
             <div className="col-md-6"><FormField label="Email (login)" name="se" required error={fe.email}><input id="se" type="email" className="form-control" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></FormField></div>
+            <div className="col-12"><FormField label="Login password" name="spw" required error={fe.password} hint={`${PASSWORD_HINT} If this email already has an account (e.g. at another school), they keep their existing password.`}><NewPasswordInput id="spw" value={f.password} onChange={(v) => setF({ ...f, password: v })} /></FormField></div>
             <div className="col-md-4"><FormField label="Phone" name="sp" error={fe.phone}><input id="sp" className="form-control" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></FormField></div>
             <div className="col-md-4"><FormField label="Role" name="sr"><select id="sr" className="form-select" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{['teacher', 'staff', 'accountant', 'principal', 'school_admin'].map((x) => <option key={x} value={x}>{ROLE_LABELS[x]}</option>)}</select></FormField></div>
             <div className="col-md-4"><FormField label="Joining date" name="sj"><input id="sj" type="date" className="form-control" value={f.joiningDate} onChange={(e) => setF({ ...f, joiningDate: e.target.value })} /></FormField></div>
@@ -423,6 +426,7 @@ export function Staff() {
           </div>
         </Modal>
       )}
+      {access && <LoginAccessModal member={access} onClose={() => setAccess(null)} onChanged={q.reload} />}
     </>
   );
 }

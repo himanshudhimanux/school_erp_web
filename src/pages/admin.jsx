@@ -3,7 +3,8 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../api/client.js';
 import { useDebounced, useMutation, useQuery } from '../hooks/useApi.js';
 import { useToast } from '../components/Toast.jsx';
-import { PageHeader, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog } from '../components/ui.jsx';
+import { PageHeader, StatusBadge, QueryState, EmptyState, ErrorState, DataTable, Pagination, SearchInput, FilterBar, FormField, FormError, Modal, ConfirmDialog, useDialog, NewPasswordInput, PASSWORD_HINT } from '../components/ui.jsx';
+import { SetPasswordForm } from '../components/memberAccess.jsx';
 import { date, dateTime, money, titleCase, ROLE_LABELS, DAY_NAMES } from '../utils/format.js';
 
 const STAFF_ROLES = ['school_owner', 'school_admin', 'principal', 'accountant', 'teacher', 'staff'];
@@ -105,13 +106,13 @@ export function Members() {
   const roles = useQuery(() => api.get('/roles'), [], { enabled: auth.can('roles.read') });
   const d = useDialog();
   const [f, setF] = useState({});
-  const save = useMutation((b) => (b.id ? api.patch(`/members/${b.id}`, { roles: b.roles.filter((r) => STAFF_ROLES.includes(r)), status: b.status }) : api.post('/members', { name: b.name, email: b.email, roles: b.roles })));
+  const save = useMutation((b) => (b.id ? api.patch(`/members/${b.id}`, { roles: b.roles.filter((r) => STAFF_ROLES.includes(r)), status: b.status }) : api.post('/members', { name: b.name, email: b.email, password: b.password || undefined, roles: b.roles })));
   const remove = useDialog();
   const removeM = useMutation((id) => api.del(`/members/${id}`));
   const fe = save.error?.fieldErrors?.() || {};
   return (
     <>
-      <PageHeader title="Users & roles" description="Who can sign in to this school, and what they can do" actions={auth.can('users.create') && <button className="btn btn-primary" onClick={() => { save.reset(); setF({ name: '', email: '', roles: ['teacher'] }); d.open(); }}><i className="bi bi-plus-lg me-1" />Add user</button>} />
+      <PageHeader title="Users & roles" description="Who can sign in to this school, and what they can do" actions={auth.can('users.create') && <button className="btn btn-primary" onClick={() => { save.reset(); setF({ name: '', email: '', password: '', roles: ['teacher'] }); d.open(); }}><i className="bi bi-plus-lg me-1" />Add user</button>} />
       <div className="card table-card mb-3">
         <FilterBar><SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Name, email or phone" /></FilterBar>
         {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : (
@@ -136,16 +137,18 @@ export function Members() {
         <Modal title={f.id ? `Edit ${f.name}` : 'Add user'} onClose={d.close} footer={<>
           {f.id && auth.can('users.delete') && <button className="btn btn-outline-danger me-auto" onClick={() => remove.open(f)}>Remove from school</button>}
           <button className="btn btn-outline-secondary" onClick={d.close}>Cancel</button>
-          <button className="btn btn-primary" disabled={save.pending || !f.roles.some((r) => STAFF_ROLES.includes(r)) || (!f.id && (!f.name || !f.email))} onClick={() => save.mutate(f).then((r) => { d.close(); q.reload(); if (r?.isNewUser !== undefined) toast.added('User added', r); else toast.success('Saved'); }).catch(() => {})}>Save</button>
+          <button className="btn btn-primary" disabled={save.pending || !f.roles.some((r) => STAFF_ROLES.includes(r)) || (!f.id && (!f.name || !f.email))} onClick={() => save.mutate(f).then((r) => { d.close(); q.reload(); if (r?.isNewUser === true) toast.success('User added. They can sign in with the password you set.'); else if (r?.isNewUser === false) toast.success('User added. This email already had an account, so they sign in with their existing password.'); else toast.success('Saved'); }).catch(() => {})}>Save</button>
         </>}>
           <FormError error={save.error} />
           {!f.id && <>
             <FormField label="Full name" name="mn" required error={fe.name}><input id="mn" className="form-control" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></FormField>
             <FormField label="Email" name="me" required error={fe.email}><input id="me" type="email" className="form-control" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></FormField>
+            <FormField label="Login password" name="mpw" required error={fe.password} hint={`${PASSWORD_HINT} If this email already has an account (e.g. at another school), they keep their existing password.`}><NewPasswordInput id="mpw" value={f.password} onChange={(v) => setF({ ...f, password: v })} /></FormField>
           </>}
           <div className="form-label">Roles</div>
           {STAFF_ROLES.filter((r) => r !== 'school_owner' || auth.tenant.isOwner).map((r) => <div className="form-check" key={r}><input id={`r-${r}`} type="checkbox" className="form-check-input" checked={f.roles.includes(r)} onChange={(e) => setF({ ...f, roles: e.target.checked ? [...f.roles, r] : f.roles.filter((x) => x !== r) })} /><label htmlFor={`r-${r}`} className="form-check-label">{ROLE_LABELS[r]}</label></div>)}
-          {f.id && <FormField label="Access" name="ms" className="mt-3 mb-0"><select id="ms" className="form-select" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Active</option><option value="suspended">Suspended (cannot sign in to this school)</option></select></FormField>}
+          {f.id && <FormField label="Access" name="ms" className="mt-3 mb-0"><select id="ms" className="form-select" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="active">Active</option><option value="suspended">Deactivated (cannot sign in to this school)</option></select></FormField>}
+          {f.id && <><hr /><SetPasswordForm memberId={f.id} /></>}
         </Modal>
       )}
       {remove.isOpen && <ConfirmDialog title="Remove from school?" tone="danger" message={`${remove.item.name} will lose access to this school.`} confirmLabel="Remove" pending={removeM.pending} onCancel={remove.close} onConfirm={() => removeM.mutate(remove.item.id).then(() => { remove.close(); d.close(); q.reload(); toast.success('Removed'); }).catch((e) => { remove.close(); toast.error(e.message); })} />}

@@ -388,3 +388,16 @@ export function BarChart({ data, format = (v) => v, height = 200, color = 'var(-
     </figure>
   );
 }
+
+export const PASSWORD_HINT = 'At least 8 characters, with a letter and a number. Share it with them yourself; no email is sent.';
+
+/** Password typed by an admin for someone else, with a show/hide toggle (shown by default so it can be shared). */
+export function NewPasswordInput({ id, value, onChange, disabled }) {
+  const [show, setShow] = useState(true);
+  return (
+    <div className="input-group">
+      <input id={id} type={show ? 'text' : 'password'} className="form-control" autoComplete="new-password" spellCheck={false} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="btn btn-outline-secondary" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}><i className={`bi bi-eye${show ? '-slash' : ''}`} /></button>
+    </div>
+  );
+}

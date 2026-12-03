@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { api } from '../api/client.js';
 import { useMutation, useQuery } from '../hooks/useApi.js';
@@ -202,7 +203,7 @@ export function Timetable() {
         </div>
         {!sectionId ? <EmptyState icon="clock" title="Choose a section" /> : (
           <QueryState query={tt}>
-            {(t) => !t.schedule ? <EmptyState icon="bell" title="No bell schedule for this session" message="An administrator needs to set up the periods of the school day first." /> : (
+            {(t) => !t.schedule ? <EmptyState icon="bell" title="No bell schedule for this session" message={auth.can('timetable.create') ? 'Set up the periods of the school day first.' : 'An administrator needs to set up the periods of the school day first.'} action={auth.can('timetable.create') && <Link to="/timetable/bell-schedule" className="btn btn-primary btn-sm">Set up periods</Link>} /> : (
               <>
                 <FormError error={save.error} />
                 <div className="table-responsive"><table className="table table-bordered mb-0"><thead><tr><th>Period</th>{t.schedule.workingDays.map((d) => <th key={d}>{DAY_NAMES[d].slice(0, 3)}</th>)}</tr></thead><tbody>
@@ -228,6 +229,138 @@ export function Timetable() {
           </QueryState>
         )}
       </div>
+    </>
+  );
+}
+
+/* ------------------------------ bell schedule ------------------------------ */
+
+const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const toTime = (min) => { const m = Math.min(Math.max(min, 0), 23 * 60 + 59); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+/** A starting point for a new schedule: four 40-minute periods, a 20-minute break, four more. */
+function starterPeriods() {
+  const list = [];
+  let t = toMin('08:00');
+  for (let n = 1; n <= 9; n++) {
+    const isBreak = n === 5;
+    const len = isBreak ? 20 : 40;
+    list.push({ number: n, label: isBreak ? 'Break' : '', startTime: toTime(t), endTime: toTime(t + len), isBreak });
+    t += len;
+  }
+  return list;
+}
+
+/** Periods as the API expects them, in time order. Numbers are kept: timetables refer to them. */
+const periodsBody = (periods) =>
+  [...periods].sort((a, b) => a.startTime.localeCompare(b.startTime)).map((p) => ({ number: p.number, ...(p.label.trim() ? { label: p.label.trim() } : {}), startTime: p.startTime, endTime: p.endTime, ...(p.isBreak ? { isBreak: true } : {}) }));
+
+export function BellSchedules() {
+  const auth = useAuth();
+  const toast = useToast();
+  const [sessionId, setSessionId] = useState('');
+  const q = useQuery(() => api.get('/timetable/bell-schedules', { sessionId }), [sessionId], { enabled: Boolean(sessionId) });
+  const campuses = useQuery(() => api.list('/campuses', { limit: 50 }), []);
+  const [form, setForm] = useState(null);
+  const save = useMutation((f) => {
+    const body = { name: f.name, workingDays: f.workingDays, periods: periodsBody(f.periods) };
+    return f.id ? api.patch(`/timetable/bell-schedules/${f.id}`, body) : api.post('/timetable/bell-schedules', { ...body, sessionId, campusId: f.campusId || null });
+  });
+  const del = useDialog();
+  const delM = useMutation((id) => api.del(`/timetable/bell-schedules/${id}`));
+  const campusList = campuses.data?.items || [];
+  const items = q.data?.items || [];
+  const hasDefault = items.some((x) => !x.campusId);
+  const freeCampuses = campusList.filter((c) => !items.some((x) => String(x.campusId) === String(c._id)));
+  const canAdd = auth.can('timetable.create') && (!hasDefault || (campusList.length > 1 && freeCampuses.length > 0));
+  const fe = save.error?.fieldErrors?.() || {};
+
+  const openNew = () => { save.reset(); setForm({ name: hasDefault ? '' : 'Regular day', campusId: hasDefault ? freeCampuses[0]?._id || '' : '', workingDays: [1, 2, 3, 4, 5, 6], periods: starterPeriods() }); };
+  const openEdit = (x) => { save.reset(); setForm({ id: x._id, name: x.name, campus: x.campus, workingDays: [...x.workingDays], periods: x.periods.map((p) => ({ number: p.number, label: p.label || '', startTime: p.startTime, endTime: p.endTime, isBreak: Boolean(p.isBreak) })) }); };
+  const setPeriod = (i, patch) => setForm({ ...form, periods: form.periods.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
+  const addPeriod = (isBreak) => {
+    const last = [...form.periods].sort((a, b) => a.startTime.localeCompare(b.startTime)).at(-1);
+    const start = last ? toMin(last.endTime) : toMin('08:00');
+    const number = Math.max(0, ...form.periods.map((p) => p.number)) + 1;
+    setForm({ ...form, periods: [...form.periods, { number, label: isBreak ? 'Break' : '', startTime: toTime(start), endTime: toTime(start + (isBreak ? 20 : 40)), isBreak }] });
+  };
+
+  return (
+    <>
+      <PageHeader title="Bell schedule" description="The periods of the school day. Class timetables are built on these periods." actions={canAdd && <button className="btn btn-primary" onClick={openNew}><i className="bi bi-plus-lg me-1" />{hasDefault ? 'Add campus schedule' : 'Set up periods'}</button>} />
+      <div className="d-flex gap-2 mb-3"><SessionSelect value={sessionId} onChange={setSessionId} className="form-select" /></div>
+      <QueryState query={q} isEmpty={(x) => !x.items.length} empty={<EmptyState icon="bell" title="No bell schedule for this session" message={auth.can('timetable.create') ? 'Use “Set up periods” to add the periods of the school day.' : 'An administrator needs to set up the periods of the school day first.'} />}>
+        {(x) => (
+          <div className="row g-3">
+            {x.items.map((sch) => (
+              <div className="col-lg-6" key={sch._id}>
+                <div className="card table-card h-100">
+                  <div className="card-header d-flex align-items-center gap-2">
+                    <div><div className="fw-semibold">{sch.name}</div><div className="small text-muted">{sch.campus ? `${sch.campus.name} campus` : campusList.length > 1 ? 'All campuses (school default)' : 'Whole school'} · {WEEK_ORDER.filter((d) => sch.workingDays.includes(d)).map((d) => DAY_NAMES[d].slice(0, 3)).join(', ')}</div></div>
+                    <div className="ms-auto d-flex gap-1">
+                      {auth.can('timetable.update') && <button className="btn btn-sm btn-outline-primary" onClick={() => openEdit(sch)}>Edit</button>}
+                      {auth.can('timetable.delete') && <button className="btn btn-sm btn-link text-danger" onClick={() => del.open(sch)}>Delete</button>}
+                    </div>
+                  </div>
+                  <DataTable keyField="number" rows={[...sch.periods].sort((a, b) => a.startTime.localeCompare(b.startTime))} columns={[
+                    { key: 'p', label: 'Period', render: (p) => (p.isBreak ? <span className="text-muted">{p.label || 'Break'}</span> : <span className="fw-semibold">{p.label || `Period ${p.number}`}</span>) },
+                    { key: 't', label: 'Time', render: (p) => `${p.startTime} – ${p.endTime}` },
+                    { key: 'd', label: 'Length', render: (p) => `${toMin(p.endTime) - toMin(p.startTime)} min` },
+                  ]} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </QueryState>
+
+      {form && (
+        <Modal title={form.id ? `Edit ${form.name}` : 'Set up periods'} size="modal-lg" onClose={() => setForm(null)} footer={<>
+          <button className="btn btn-outline-secondary" onClick={() => setForm(null)}>Cancel</button>
+          <button className="btn btn-primary" disabled={save.pending || form.name.trim().length < 2 || !form.workingDays.length || !form.periods.length} onClick={() => save.mutate(form).then(() => { setForm(null); q.reload(); toast.success('Bell schedule saved'); }).catch(() => {})}>Save</button>
+        </>}>
+          <FormError error={save.error} />
+          <div className="row g-2">
+            <div className="col-md-6"><FormField label="Name" name="bs-name" required error={fe.name}><input id="bs-name" className="form-control" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Regular day" /></FormField></div>
+            <div className="col-md-6">
+              {form.id ? <FormField label="Applies to" name="bs-campus"><input id="bs-campus" className="form-control" disabled value={form.campus ? `${form.campus.name} campus` : 'Whole school'} /></FormField>
+                : campusList.length > 1 && <FormField label="Applies to" name="bs-campus" hint="A campus schedule replaces the school default for that campus."><select id="bs-campus" className="form-select" value={form.campusId} onChange={(e) => setForm({ ...form, campusId: e.target.value })}>
+                  {!hasDefault && <option value="">All campuses (school default)</option>}
+                  {freeCampuses.map((c) => <option key={c._id} value={c._id}>{c.name} campus</option>)}
+                </select></FormField>}
+            </div>
+          </div>
+          <div className="form-label required">Working days</div>
+          <div className="d-flex flex-wrap gap-3 mb-3">
+            {WEEK_ORDER.map((d) => <div className="form-check" key={d}><input id={`bs-d${d}`} type="checkbox" className="form-check-input" checked={form.workingDays.includes(d)} onChange={(e) => setForm({ ...form, workingDays: e.target.checked ? [...form.workingDays, d].sort() : form.workingDays.filter((x) => x !== d) })} /><label htmlFor={`bs-d${d}`} className="form-check-label">{DAY_NAMES[d]}</label></div>)}
+          </div>
+          <div className="form-label required">Periods</div>
+          <div className="table-responsive">
+            <table className="table table-sm align-middle mb-2">
+              <thead><tr><th style={{ width: 60 }}>No.</th><th>Label (optional)</th><th style={{ width: 120 }}>Starts</th><th style={{ width: 120 }}>Ends</th><th style={{ width: 70 }}>Break</th><th style={{ width: 40 }} /></tr></thead>
+              <tbody>
+                {form.periods.map((p, i) => (
+                  <tr key={p.number} className={p.isBreak ? 'table-light' : ''}>
+                    <td className="text-muted">P{p.number}</td>
+                    <td><input className="form-control form-control-sm" aria-label={`Period ${p.number} label`} value={p.label} maxLength={40} placeholder={p.isBreak ? 'Break' : `Period ${p.number}`} onChange={(e) => setPeriod(i, { label: e.target.value })} /></td>
+                    <td><input type="time" className="form-control form-control-sm" aria-label={`Period ${p.number} start`} value={p.startTime} onChange={(e) => e.target.value && setPeriod(i, { startTime: e.target.value })} /></td>
+                    <td><input type="time" className="form-control form-control-sm" aria-label={`Period ${p.number} end`} value={p.endTime} onChange={(e) => e.target.value && setPeriod(i, { endTime: e.target.value })} /></td>
+                    <td><input type="checkbox" className="form-check-input" aria-label={`Period ${p.number} is a break`} checked={p.isBreak} onChange={(e) => setPeriod(i, { isBreak: e.target.checked })} /></td>
+                    <td><button type="button" className="btn btn-sm btn-link text-danger p-0" aria-label={`Remove period ${p.number}`} onClick={() => setForm({ ...form, periods: form.periods.filter((_, j) => j !== i) })}><i className="bi bi-x-lg" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="d-flex gap-2">
+            <button type="button" className="btn btn-sm btn-outline-secondary" disabled={form.periods.length >= 20} onClick={() => addPeriod(false)}><i className="bi bi-plus-lg me-1" />Add period</button>
+            <button type="button" className="btn btn-sm btn-outline-secondary" disabled={form.periods.length >= 20} onClick={() => addPeriod(true)}><i className="bi bi-cup-hot me-1" />Add break</button>
+          </div>
+          <div className="form-text">Times are 24-hour and must not overlap. New periods start when the last one ends. Period numbers stay fixed once timetables use them; a period or day that a timetable uses cannot be removed.</div>
+        </Modal>
+      )}
+      {del.isOpen && <ConfirmDialog title="Delete bell schedule?" tone="danger" message={`${del.item.name} will be deleted. This is refused while class timetables use it.`} confirmLabel="Delete" pending={delM.pending} onCancel={del.close} onConfirm={() => delM.mutate(del.item._id).then(() => { del.close(); q.reload(); toast.success('Bell schedule deleted'); }).catch((e) => { del.close(); toast.error(e.message); })} />}
     </>
   );
 }

@@ -44,6 +44,7 @@ const P = {
   Staff: L(people, 'Staff'),
   Academics: L(academics, 'Academics'),
   Timetable: L(academics, 'Timetable'),
+  BellSchedules: L(academics, 'BellSchedules'),
   Calendar: L(academics, 'Calendar'),
   Exams: L(exams, 'Exams'),
   ExamDetail: L(exams, 'ExamDetail'),
@@ -140,6 +141,7 @@ export default function App() {
 
           <Route path="academics" element={<P.Academics />} />
           <Route path="timetable" element={<P.Timetable />} />
+          <Route path="timetable/bell-schedule" element={<P.BellSchedules />} />
           <Route path="calendar" element={<P.Calendar />} />
           <Route path="exams" element={<P.Exams />} />
           <Route path="exams/:id" element={<P.ExamDetail />} />

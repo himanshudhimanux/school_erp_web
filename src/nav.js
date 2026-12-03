@@ -42,7 +42,8 @@ export const STAFF_NAV = [
     group: 'Academics',
     items: [
       { to: '/exams', label: 'Examinations', icon: 'journal-check', show: staff((a) => a.can('exams.read')) },
-      { to: '/timetable', label: 'Timetable', icon: 'clock', show: staff((a) => a.can('timetable.read')) },
+      { to: '/timetable', label: 'Timetable', icon: 'clock', end: true, show: staff((a) => a.can('timetable.read')) },
+      { to: '/timetable/bell-schedule', label: 'Bell Schedule', icon: 'bell', show: staff((a) => a.can('timetable.read')) },
       { to: '/academics', label: 'Classes & Sections', icon: 'diagram-3', show: staff((a) => a.can('academics.read')) },
       { to: '/calendar', label: 'Academic Calendar', icon: 'calendar-event', show: (a) => a.can('calendar.read') },
     ],
